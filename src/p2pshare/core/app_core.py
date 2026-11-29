@@ -41,13 +41,13 @@ class AppCore:
     async def download(
         self, host: str, port: int, file_id: bytes, progress: Progress | None = None
     ) -> Path:
-        connection = await self.connections.connect(host, port)
-        manifest = await self.control.get_manifest(connection.conn_id, file_id)
-        target = download_path(self.config.download_dir, manifest.name)
         if self._download is not None:
             raise P2PError("Загрузка уже выполняется")
         if self.catalog.get(file_id) is not None:
             raise P2PError("Этот файл уже раздаётся в текущем экземпляре")
+        connection = await self.connections.connect(host, port)
+        manifest = await self.control.get_manifest(connection.conn_id, file_id)
+        target = download_path(self.config.download_dir, manifest.name)
 
         task = DownloadTask(self.engine, connection, manifest)
         self._download = task

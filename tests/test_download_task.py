@@ -121,3 +121,21 @@ async def test_resume_after_disconnect(tmp_path, fake, remove_state):
     assert target.read_bytes() == data
     assert not part.exists()
     assert not store.path.exists()
+
+    
+
+async def test_corrupted_chunk_is_refetched(tmp_path):
+    """Чанк пришёл испорченным: SHA-256 не сошёлся, чанк перекачан, файл целый."""
+    source = tmp_path / "source.bin"
+    data = bytes(range(256)) * 8193
+    source.write_bytes(data)
+    sender = Config.load(tmp_path / "sender", port=0)
+    receiver = Config.load(tmp_path / "receiver", port=0)
+
+    async with AppCore(sender, fake=True) as server, AppCore(receiver, fake=True) as client:
+        server.engine._corrupt_chunk = 2  # FakeEngine испортит чанк 2 один раз
+        manifest = await server.catalog.share(source)
+        target = await client.download("127.0.0.1", server.port, manifest.file_id)
+
+        assert target.read_bytes() == data
+        assert client.engine.stats()["bytes_received"] > len(data)  # чанк 2 пришёл дважды

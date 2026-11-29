@@ -9,6 +9,7 @@ from p2pshare.core.app_core import AppCore
 from p2pshare.core.control_protocol import parse_file_id
 from p2pshare.discovery.peer_table import PeerTable
 from p2pshare.discovery.udp import UdpDiscovery
+from p2pshare.ui.formatting import ProgressTracker
 
 
 async def find_peers(args: argparse.Namespace) -> None:
@@ -75,9 +76,10 @@ async def get_peer_file(args: argparse.Namespace) -> None:
     file_id = parse_file_id(args.file_id)
     config = Config.load(args.data_dir, port=args.port, name=args.name)
 
+    tracker = ProgressTracker()
+
     def progress(done: int, total: int) -> None:
-        percent = 100 * done / total if total else 100
-        print(f"\r{percent:6.2f}%  {done}/{total} байт", end="", flush=True)
+        print(f"\r{tracker.update(done, total):<78}", end="", flush=True)
 
     async with AppCore(config) as app:
         try:

@@ -17,7 +17,7 @@ from p2pshare.storage.paths import download_lock
 from p2pshare.storage.state_store import StateStore
 
 Progress = Callable[[int, int], None]
-
+MAX_CHUNK_ATTEMPTS = 3  # сколько раз перекачиваем чанк прежде чем сдаться
 
 async def finish_on_cancel(operation):
     """Дождаться фоновой операции перед закрытием .part."""
@@ -127,6 +127,7 @@ class DownloadTask:
         remote_have = Bitfield.full(self.manifest.chunk_count)
         done = sum(self.manifest.chunk_length(index) for index in have.indices())
         verified_since_save = 0
+        failures: dict[int, int] = {}  # чанк -> сколько раз не сошёлся SHA-256
         if progress is not None:
             progress(done, self.manifest.size)
 
@@ -156,7 +157,12 @@ class DownloadTask:
                 if not await finish_on_cancel(
                     verifier.verify_chunk(store.part_path, self.manifest, index)
                 ):
-                    raise P2PError(f"SHA-256 чанка {index} не совпал")
+                    failures[index] = failures.get(index, 0) + 1
+                    if failures[index] >= MAX_CHUNK_ATTEMPTS:
+                        raise P2PError(
+                            f"SHA-256 чанка {index} не совпал {failures[index]} раза подряд"
+                        )
+                    continue  # бит не ставим: чанк будет запрошен и записан заново
 
                 have.set(index)
                 verified_since_save += 1
